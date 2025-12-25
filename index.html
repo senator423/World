@@ -1,0 +1,427 @@
+ <!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>PLANETARY OS // STABLE BUILD</title>
+
+    <script src="//unpkg.com/three"></script>
+    <script src="//unpkg.com/globe.gl"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+
+    <style>
+        :root {
+            --glass: rgba(10, 10, 10, 0.8);
+            --border: rgba(255, 255, 255, 0.15);
+            --highlight: #0A84FF;
+            --text-main: #FFFFFF;
+            --text-dim: #86868b;
+        }
+
+        body {
+            margin: 0;
+            background: #000;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, sans-serif;
+        }
+
+        /* --- VISUALIZATION LAYER --- */
+        #globeViz {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* --- UI OVERLAY KERNEL --- */
+        #interface-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* --- TOP NAVIGATION BAR --- */
+        .top-nav {
+            pointer-events: auto;
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            padding: 10px;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .nav-input {
+            background: transparent;
+            border: none;
+            color: white;
+            font-family: 'Inter';
+            font-size: 16px;
+            width: 300px;
+            padding: 10px 15px;
+            outline: none;
+        }
+
+        .nav-input::placeholder {
+            color: var(--text-dim);
+        }
+
+        .nav-btn {
+            background: var(--highlight);
+            border: none;
+            width: 45px;
+            height: 45px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.2s;
+        }
+
+        .nav-btn:hover {
+            background: #409cff;
+        }
+
+        .nav-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: white;
+        }
+
+        /* --- HUD PANEL --- */
+        .hud-panel {
+            pointer-events: auto;
+            position: absolute;
+            right: 40px;
+            top: 50%;
+            transform: translateY(-50%) translateX(50px);
+            width: 300px;
+            background: rgba(5, 5, 5, 0.9);
+            backdrop-filter: blur(30px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 30px;
+            opacity: 0;
+            transition: all 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .hud-panel.active {
+            opacity: 1;
+            transform: translateY(-50%) translateX(0);
+        }
+
+        .hud-header {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: var(--highlight);
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+
+        .hud-title {
+            font-size: 32px;
+            font-weight: 800;
+            margin-bottom: 5px;
+            color: white;
+        }
+
+        .hud-coords {
+            font-family: 'JetBrains Mono';
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-bottom: 30px;
+        }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            align-items: flex-end;
+        }
+
+        .data-label {
+            font-size: 12px;
+            color: var(--text-dim);
+            font-weight: 500;
+        }
+
+        .data-val {
+            font-size: 18px;
+            font-weight: 600;
+            color: white;
+        }
+
+        .bar-container {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            margin-top: 8px;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 2px;
+            background: var(--highlight);
+            width: 0%;
+            transition: width 1s ease;
+        }
+
+        /* --- LOADING OVERLAY --- */
+        #loader {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            transition: opacity 0.8s ease;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top: 3px solid var(--highlight);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        .loader-text {
+            color: white;
+            font-family: 'JetBrains Mono';
+            font-size: 12px;
+            letter-spacing: 2px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="loader-text">ESTABLISHING UPLINK...</div>
+    </div>
+
+    <div id="globeViz"></div>
+
+    <div id="interface-layer">
+
+        <div class="top-nav">
+            <input type="text" class="nav-input" id="search-box" placeholder="Search Country (e.g. Kenya)..."
+                autocomplete="off">
+            <button class="nav-btn" id="sBtn">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+                </svg>
+            </button>
+        </div>
+
+        <div class="hud-panel" id="main-hud">
+            <div class="hud-header">LIVE TELEMETRY // SECTOR A1</div>
+            <div class="hud-title" id="hud-country">GLOBAL</div>
+            <div class="hud-coords" id="hud-coords">LAT: 00.00 | LNG: 00.00</div>
+
+            <div class="data-row">
+                <div>
+                    <div class="data-label">SATURATION</div>
+                    <div class="data-val" id="val-sat">--</div>
+                </div>
+                <div style="text-align: right;">
+                    <div class="data-label">NET TRAFFIC</div>
+                    <div class="data-val" id="val-traf">--</div>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                <div class="data-label">INFRASTRUCTURE</div>
+                <div class="bar-container">
+                    <div class="bar-fill" id="bar-infra"></div>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                <div class="data-label">CLIMATE STABILITY</div>
+                <div class="bar-container">
+                    <div class="bar-fill" id="bar-clim" style="background: #32d74b;"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- FORCE LOADER REMOVAL AFTER 4 SECONDS (SAFETY NET) ---
+        window.onload = function () {
+            setTimeout(() => {
+                const l = document.getElementById('loader');
+                if (l) { l.style.opacity = '0'; setTimeout(() => l.style.display = 'none', 800); }
+            }, 4000);
+        };
+
+        // --- DATABASE ---
+        const countryDB = {
+            "afghanistan": [33.93, 67.71], "albania": [41.15, 20.17], "algeria": [28.03, 1.66], "andorra": [42.50, 1.52], "angola": [-11.20, 17.87], "argentina": [-38.41, -63.61], "armenia": [40.06, 45.03], "australia": [-25.27, 133.77], "austria": [47.51, 14.55], "azerbaijan": [40.14, 47.57],
+            "bahamas": [25.03, -77.39], "bahrain": [26.06, 50.55], "bangladesh": [23.68, 90.35], "barbados": [13.19, -59.54], "belarus": [53.70, 27.95], "belgium": [50.50, 4.46], "belize": [17.18, -88.49], "benin": [9.30, 2.31], "bhutan": [27.51, 90.43], "bolivia": [-16.29, -63.58], "bosnia": [43.91, 17.67], "botswana": [-22.32, 24.68], "brazil": [-14.23, -51.92], "brunei": [4.53, 114.72], "bulgaria": [42.73, 25.48], "burkina faso": [12.23, -1.56], "burundi": [-3.37, 29.91],
+            "cambodia": [12.56, 104.99], "cameroon": [7.36, 12.35], "canada": [56.13, -106.34], "chad": [15.45, 18.73], "chile": [-35.67, -71.54], "china": [35.86, 104.19], "colombia": [4.57, -74.29], "congo": [-0.22, 15.82], "costa rica": [9.74, -83.75], "croatia": [45.1, 15.2], "cuba": [21.52, -77.78], "cyprus": [35.12, 33.42], "czech republic": [49.81, 15.47],
+            "denmark": [56.26, 9.50], "djibouti": [11.82, 42.59], "dominican republic": [18.73, -70.16],
+            "ecuador": [-1.83, -78.18], "egypt": [26.82, 30.80], "el salvador": [13.79, -88.89], "estonia": [58.59, 25.01], "ethiopia": [9.14, 40.48],
+            "fiji": [-17.71, 178.06], "finland": [61.92, 25.74], "france": [46.22, 2.21],
+            "gabon": [-0.80, 11.60], "gambia": [13.44, -15.31], "georgia": [42.31, 43.35], "germany": [51.16, 10.45], "ghana": [7.94, -1.02], "greece": [39.07, 21.82], "guatemala": [15.78, -90.23], "guinea": [9.94, -9.69],
+            "haiti": [18.97, -72.28], "honduras": [15.19, -86.24], "hungary": [47.16, 19.50],
+            "iceland": [64.96, -19.02], "india": [20.59, 78.96], "indonesia": [-0.78, 113.92], "iran": [32.42, 53.68], "iraq": [33.22, 43.67], "ireland": [53.14, -7.69], "israel": [31.04, 34.85], "italy": [41.87, 12.56], "ivory coast": [7.54, -5.54],
+            "jamaica": [18.10, -77.29], "japan": [36.20, 138.25], "jordan": [30.58, 36.23],
+            "kazakhstan": [48.01, 66.92], "kenya": [0.02, 37.90], "kuwait": [29.31, 47.48],
+            "laos": [19.85, 102.49], "latvia": [56.87, 24.60], "lebanon": [33.85, 35.86], "lesotho": [-29.60, 28.23], "liberia": [6.42, -9.42], "libya": [26.33, 17.22], "lithuania": [55.16, 23.88], "luxembourg": [49.81, 6.12],
+            "madagascar": [-18.76, 46.86], "malawi": [-13.25, 34.30], "malaysia": [4.21, 101.97], "maldives": [3.20, 73.22], "mali": [17.57, -3.99], "malta": [35.93, 14.37], "mexico": [23.63, -102.55], "moldova": [47.41, 28.36], "mongolia": [46.86, 103.84], "montenegro": [42.70, 19.37], "morocco": [31.79, -7.09], "mozambique": [-18.66, 35.52], "myanmar": [21.91, 95.95],
+            "namibia": [-22.95, 18.49], "nepal": [28.39, 84.12], "netherlands": [52.13, 5.29], "new zealand": [-40.90, 174.88], "nicaragua": [12.86, -85.20], "niger": [17.60, 8.08], "nigeria": [9.08, 8.67], "north korea": [40.33, 127.51], "norway": [60.47, 8.46],
+            "oman": [21.51, 55.92],
+            "pakistan": [30.37, 69.34], "panama": [8.53, -80.78], "papua new guinea": [-6.31, 143.95], "paraguay": [-23.44, -58.44], "peru": [-9.18, -75.01], "philippines": [12.87, 121.77], "poland": [51.91, 19.14], "portugal": [39.39, -8.22],
+            "qatar": [25.35, 51.18],
+            "romania": [45.94, 24.96], "russia": [61.52, 105.31], "rwanda": [-1.94, 29.87],
+            "saudi arabia": [23.88, 45.07], "senegal": [14.49, -14.45], "serbia": [44.01, 21.00], "sierra leone": [8.46, -11.77], "singapore": [1.35, 103.81], "slovakia": [48.66, 19.69], "slovenia": [46.15, 14.99], "somalia": [5.15, 46.19], "south africa": [-30.55, 22.93], "south korea": [35.90, 127.76], "spain": [40.46, -3.74], "sri lanka": [7.87, 80.77], "sudan": [12.86, 30.21], "sweden": [60.12, 18.64], "switzerland": [46.81, 8.22], "syria": [34.80, 38.99],
+            "taiwan": [23.69, 120.96], "tajikistan": [38.86, 71.27], "tanzania": [-6.36, 34.88], "thailand": [15.87, 100.99], "togo": [8.61, 0.82], "tunisia": [33.88, 9.53], "turkey": [38.96, 35.24], "turkmenistan": [38.96, 59.55],
+            "uganda": [1.37, 32.29], "ukraine": [48.37, 31.16], "uae": [23.42, 53.84], "united kingdom": [55.37, -3.43], "united states": [37.09, -95.71], "usa": [37.09, -95.71], "uruguay": [-32.52, -55.76], "uzbekistan": [41.37, 64.58],
+            "venezuela": [6.42, -66.58], "vietnam": [14.05, 108.27],
+            "yemen": [15.55, 48.51],
+            "zambia": [-13.13, 27.84], "zimbabwe": [-19.01, 29.15]
+        };
+
+        // --- 1500 SATELLITES (Optimized for performance) ---
+        const N_SATS = 1500;
+        const gData = [...Array(N_SATS).keys()].map(() => ({
+            lat: (Math.random() - 0.5) * 180,
+            lng: (Math.random() - 0.5) * 360,
+            alt: Math.random() * 0.5 + 0.1,
+            radius: Math.random() * 0.4,
+            color: Math.random() > 0.9 ? '#ff3b30' : 'white' // Red or White sats
+        }));
+
+        // --- 3D ENGINE ---
+        const globeContainer = document.getElementById('globeViz');
+        const globe = Globe()
+            (globeContainer)
+            .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+            .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+            .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+            .atmosphereColor('#2a75bb')
+            .atmosphereAltitude(0.2)
+            // Satellites
+            .customLayerData(gData)
+            .customThreeObject(d => {
+                const geometry = new THREE.SphereGeometry(d.radius * 0.5);
+                const material = new THREE.MeshBasicMaterial({ color: d.color });
+                return new THREE.Mesh(geometry, material);
+            })
+            .customThreeObjectUpdate((obj, d) => {
+                Object.assign(obj.position, globe.getCoords(d.lat, d.lng, d.alt));
+            });
+
+        // Add Light
+        const sunLight = new THREE.DirectionalLight(0xffffff, 2.0);
+        sunLight.position.set(20, 10, 5);
+        globe.scene().add(sunLight);
+        globe.scene().add(new THREE.AmbientLight(0x404040, 1.2));
+
+        // Start View
+        globe.controls().autoRotate = true;
+        globe.controls().autoRotateSpeed = 0.4;
+        globe.pointOfView({ altitude: 3.5 });
+
+        // --- SEARCH LOGIC ---
+        const searchInput = document.getElementById('search-box');
+        const searchBtn = document.getElementById('sBtn');
+        const hudPanel = document.getElementById('main-hud');
+
+        function triggerSearch() {
+            const query = searchInput.value.toLowerCase().trim();
+
+            if (countryDB[query]) {
+                const [lat, lng] = countryDB[query];
+
+                // Fly
+                globe.pointOfView({ lat: lat, lng: lng, altitude: 0.5 }, 2000);
+                globe.controls().autoRotate = false;
+
+                // Visual Feedback (Blue Hexagons)
+                const hexData = [];
+                for (let i = 0; i < 150; i++) {
+                    hexData.push({
+                        lat: lat + (Math.random() - 0.5) * 8,
+                        lng: lng + (Math.random() - 0.5) * 8,
+                        val: Math.random()
+                    });
+                }
+                globe.hexBinPointsData(hexData)
+                    .hexBinPointWeight('val')
+                    .hexBinResolution(3)
+                    .hexTopColor(() => '#0A84FF')
+                    .hexSideColor(() => 'rgba(10, 132, 255, 0.1)')
+                    .hexBinMerge(true);
+
+                // Update HUD
+                updateHUD(query.toUpperCase(), lat, lng);
+                searchInput.blur();
+            } else {
+                searchInput.style.border = '1px solid #ff3b30';
+                setTimeout(() => searchInput.style.border = 'none', 1000);
+            }
+        }
+
+        // Search Events
+        searchBtn.onclick = triggerSearch;
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') triggerSearch();
+        });
+
+        function updateHUD(name, lat, lng) {
+            hudPanel.classList.remove('active');
+            setTimeout(() => {
+                document.getElementById('hud-country').innerText = name;
+                document.getElementById('hud-coords').innerText = `LAT: ${lat} | LNG: ${lng}`;
+                document.getElementById('val-sat').innerText = Math.floor(Math.random() * 20 + 80) + "%";
+                document.getElementById('val-traf').innerText = (Math.random() * 50 + 10).toFixed(1) + " TB/s";
+
+                // Animate bars
+                document.getElementById('bar-infra').style.width = Math.random() * 100 + "%";
+                document.getElementById('bar-clim').style.width = Math.random() * 100 + "%";
+
+                hudPanel.classList.add('active');
+            }, 600);
+        }
+
+    </script>
+</body>
+
+</html>
